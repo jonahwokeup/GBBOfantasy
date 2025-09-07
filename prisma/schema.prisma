@@ -1,0 +1,128 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PLAYER
+  ADMIN
+}
+
+enum ContestantStatus {
+  ACTIVE
+  ELIMINATED
+  WINNER
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  inviteCode   String   @unique // required on first login
+  role         Role     @default(PLAYER) // PLAYER | ADMIN
+  team         Team?
+  leagueId     String?
+  league       League?  @relation("LeagueUsers", fields: [leagueId], references: [id])
+  createdAt    DateTime @default(now())
+}
+
+model League {
+  id           String   @id @default(cuid())
+  name         String
+  seasonYear   Int
+  draftDone    Boolean  @default(false)
+  users        User[]   @relation("LeagueUsers")
+  teams        Team[]
+  contestants  Contestant[]
+  episodes     Episode[]
+  scoringRules ScoringRule[]
+  createdAt    DateTime @default(now())
+}
+
+model Team {
+  id           String   @id @default(cuid())
+  name         String
+  coachId      String   @unique
+  coach        User     @relation(fields: [coachId], references: [id])
+  leagueId     String
+  league       League   @relation(fields: [leagueId], references: [id])
+  picks        Pick[]
+  totalScore   Int      @default(0)
+}
+
+model Contestant {
+  id           String   @id @default(cuid())
+  name         String
+  headshotUrl  String?
+  status       ContestantStatus @default(ACTIVE) // ACTIVE | ELIMINATED | WINNER
+  leagueId     String
+  league       League   @relation(fields: [leagueId], references: [id])
+  picks        Pick[]
+  scores       Score[]
+  events       Event[]
+}
+
+model Pick {
+  id           String   @id @default(cuid())
+  teamId       String
+  team         Team     @relation(fields: [teamId], references: [id])
+  contestantId String
+  contestant   Contestant @relation(fields: [contestantId], references: [id])
+  draftOrder   Int
+  @@unique([teamId, contestantId])
+}
+
+model Episode {
+  id           String   @id @default(cuid())
+  number       Int
+  airDate      DateTime?
+  leagueId     String
+  league       League   @relation(fields: [leagueId], references: [id])
+  events       Event[]
+  isFinale     Boolean  @default(false)
+  locked       Boolean  @default(false) // prevent edits if needed
+}
+
+model ScoringRule {
+  id           String   @id @default(cuid())
+  code         String   @unique // e.g., STAR_BAKER, HANDSHAKE, TECH_WIN, TECH_LOSS, ELIMINATED, OVERALL_WINNER
+  label        String
+  points       Int
+  notes        String?
+  leagueId     String
+  league       League   @relation(fields: [leagueId], references: [id])
+  events       Event[]
+}
+
+model Event {
+  id           String   @id @default(cuid())
+  episodeId    String
+  episode      Episode  @relation(fields: [episodeId], references: [id])
+  contestantId String
+  contestant   Contestant @relation(fields: [contestantId], references: [id])
+  ruleId       String
+  rule         ScoringRule @relation(fields: [ruleId], references: [id])
+  // Some events award variable points (e.g., "Episode Eliminated = Ep #"):
+  overridePoints Int? // if provided, use this instead of rule.points
+  createdAt    DateTime @default(now())
+  createdById  String
+}
+
+model Score {
+  id           String   @id @default(cuid())
+  contestantId String
+  contestant   Contestant @relation(fields: [contestantId], references: [id])
+  episodeId    String
+  teamId       String
+  points       Int
+  reason       String   // "Star Baker", "Handshake", etc.
+  createdAt    DateTime @default(now())
+  @@index([teamId, episodeId])
+}
